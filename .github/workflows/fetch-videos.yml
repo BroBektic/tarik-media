@@ -1,0 +1,37 @@
+name: Fetch website videos
+on:
+  push:
+    paths: ['.github/workflows/fetch-videos.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download videos
+        run: |
+          set -u
+          BASE='https://aaae823a-6746-4ad0-b6cd-66b4c3f7b4dd.frame.claudeusercontent.com/_f/1795987434-7926/media'
+          UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36'
+          mkdir -p video
+          for f in tarik-platform-720p tarik-health-720p tarik-hcm-720p tarik-ats-720p; do
+            ok=0
+            for mode in video plain; do
+              if [ "$mode" = video ]; then
+                curl -sS -o "video/$f.mp4" -w "%{http_code} %{content_type} %{size_download}\n" -A "$UA" -H 'Accept: */*' -H 'Range: bytes=0-' -H 'Sec-Fetch-Dest: video' -H 'Sec-Fetch-Mode: no-cors' -H 'Sec-Fetch-Site: cross-site' -H 'Referer: https://tariktechnologies.com/' "$BASE/$f.mp4" || true
+              else
+                curl -sS -L -o "video/$f.mp4" -w "%{http_code} %{content_type} %{size_download}\n" -A "$UA" "$BASE/$f.mp4" || true
+              fi
+              if [ -s "video/$f.mp4" ] && head -c 12 "video/$f.mp4" | grep -q ftyp; then ok=1; break; fi
+            done
+            if [ $ok = 1 ]; then echo "OK $f $(stat -c %s video/$f.mp4)"; else echo "FAILED $f"; rm -f "video/$f.mp4"; exit 1; fi
+          done
+      - name: Commit
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898283+github-actions[bot]@users.noreply.github.com'
+          git add video
+          git commit -m 'Add website videos' || echo 'nothing to commit'
+          git push
